@@ -431,6 +431,7 @@ async function grantFromRepositoryPolicies(
 
         if (!hasEntries(statementsGranted)) {
           logger.info({owner: tokenRequest.owner, repo}, 'Repository access policy - no permissions granted');
+          logger.error({repoAccessPolicyStatementsSubjects: repoAccessPolicy.statements.map((it) => it.subjects)}, 'Repository access policy - no permissions granted');
           // BE AWARE to prevent leaking owner existence
           result.issues.push(NOT_AUTHORIZED_MESSAGE);
           return result;
@@ -543,32 +544,34 @@ export function getEffectiveCallerIdentitySubjects(callerIdentity: GitHubActions
   const subjects = [callerIdentity.sub];
 
   // https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims
-  const immutableRepository = `${callerIdentity.repository_owner}@${callerIdentity.repository_owner_id}`
+  const callerIdentityImmutableRepository = `${callerIdentity.repository_owner}@${callerIdentity.repository_owner_id}`
       + `/${callerIdentity.repository.split('/')[1]}@${callerIdentity.repository_id}`;
 
   // Ensure the immutable and the legacy subject format are both included for backward compatibility with existing access policies
-  if (callerIdentity.sub.includes(`repo:${immutableRepository}`)) {
-    subjects.push(callerIdentity.sub.replace(`repo:${immutableRepository}`, `repo:${callerIdentity.repository}`));
+  if (callerIdentity.sub.includes(`repo:${callerIdentityImmutableRepository}`)) {
+    subjects.push(callerIdentity.sub
+        .replace(`repo:${callerIdentityImmutableRepository}`, `repo:${callerIdentity.repository}`));
   }
   if (callerIdentity.sub.includes(`repo:${callerIdentity.repository}`)) {
-    subjects.push(callerIdentity.sub.replace(`repo:${callerIdentity.repository}`, `repo:${immutableRepository}`));
+    subjects.push(callerIdentity.sub
+        .replace(`repo:${callerIdentity.repository}`, `repo:${callerIdentityImmutableRepository}`));
   }
 
   // repo : ref
   // => repo:qoomon@111111/sandbox@999999:ref:refs/heads/main
-  subjects.push(`repo:${immutableRepository}:ref:${callerIdentity.ref}`);
+  subjects.push(`repo:${callerIdentityImmutableRepository}:ref:${callerIdentity.ref}`);
   // => repo:qoomon/sandbox:ref:refs/heads/main
   subjects.push(`repo:${callerIdentity.repository}:ref:${callerIdentity.ref}`);
 
   // repo : workflow_ref
   // => repo:qoomon@111111/sandbox@999999:workflow_ref:qoomon/sandbox/.github/workflows/build.yml@refs/heads/main
-  subjects.push(`repo:${immutableRepository}:workflow_ref:${callerIdentity.workflow_ref}`);
+  subjects.push(`repo:${callerIdentityImmutableRepository}:workflow_ref:${callerIdentity.workflow_ref}`);
   // => repo:qoomon/sandbox:workflow_ref:qoomon/sandbox/.github/workflows/build.yml@refs/heads/main
   subjects.push(`repo:${callerIdentity.repository}:workflow_ref:${callerIdentity.workflow_ref}`);
 
   // repo : job_workflow_ref
   // => repo:qoomon@111111/sandbox@999999:job_workflow_ref:qoomon/sandbox/.github/workflows/build.yml@refs/heads/main
-  subjects.push(`repo:${immutableRepository}:job_workflow_ref:${callerIdentity.job_workflow_ref}`);
+  subjects.push(`repo:${callerIdentityImmutableRepository}:job_workflow_ref:${callerIdentity.job_workflow_ref}`);
   // => repo:qoomon/sandbox:job_workflow_ref:qoomon/sandbox/.github/workflows/build.yml@refs/heads/main
   subjects.push(`repo:${callerIdentity.repository}:job_workflow_ref:${callerIdentity.job_workflow_ref}`);
 

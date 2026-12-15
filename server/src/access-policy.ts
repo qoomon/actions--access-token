@@ -2,7 +2,7 @@ import {z} from 'zod';
 import {formatZodIssue, YamlTransformer} from './common/zod-utils.js';
 import {filterObjectEntries, findFirstNotNull, indent, isRecord,} from './common/common-utils.js';
 import {
-  aggregatePermissions,
+  aggregatePermissions, getImmutableRepository,
   GitHubAppPermissions,
   GitHubAppPermissionsSchema,
   GitHubAppRepositoryPermissions,
@@ -20,14 +20,18 @@ import {getRepositoryFileContent, Octokit} from './github-app-client.js';
  * Get owner access policy
  * @param client - GitHub client for target repository
  * @param owner - repository owner
- * @param repo - repository name containing the owner access policy
+ * @param repo - repository name
  * @param paths - candidate file paths (first found is used)
  * @param strict - when false, silently drop invalid entries instead of throwing
  * @param maxSize - max file size
  * @return access policy (without the `origin` field)
  */
 export async function getOwnerAccessPolicy(client: Octokit, {
-  owner, repo, paths, strict, maxSize
+  owner,
+  repo,
+  paths,
+  strict,
+  maxSize,
 }: {
   owner: string,
   repo: string,
@@ -47,9 +51,13 @@ export async function getOwnerAccessPolicy(client: Octokit, {
     },
   });
 
-  policy.statements?.forEach((statement) => {
-    resolveAccessPolicyStatementSubjects(statement, {owner, repo});
-  });
+  if (policy.statements?.length > 0) {
+    const immutableRepository = await getImmutableRepository(client, {owner, repo});
+    policy.statements.forEach((statement) => {
+      resolveAccessPolicyStatementSubjects(statement, {origin: immutableRepository});
+    });
+
+  }
 
   return policy;
 }
@@ -65,7 +73,11 @@ export async function getOwnerAccessPolicy(client: Octokit, {
  * @return access policy (without the `origin` field)
  */
 export async function getRepoAccessPolicy(client: Octokit, {
-  owner, repo, paths, strict, maxSize,
+  owner,
+  repo,
+  paths,
+  strict,
+  maxSize,
 }: {
   owner: string,
   repo: string,
@@ -85,9 +97,12 @@ export async function getRepoAccessPolicy(client: Octokit, {
     },
   });
 
-  policy.statements?.forEach((statement) => {
-    resolveAccessPolicyStatementSubjects(statement, {owner, repo});
-  });
+  if (policy.statements?.length > 0) {
+    const immutableRepository = await getImmutableRepository(client, {owner, repo});
+    policy.statements?.forEach((statement) => {
+      resolveAccessPolicyStatementSubjects(statement, {origin: immutableRepository});
+    });
+  }
 
   return policy;
 }
@@ -256,45 +271,36 @@ export function filterValidPermissions(
  * Substitutes `${origin}` variables and completes legacy abbreviated patterns
  *
  * @param statement - access policy statement (mutated in place)
- * @param owner - policy file owner
- * @param repo - policy file repository
+ * @param origin - repository string e.g. 'spongebob/sandbox'
  */
-export function resolveAccessPolicyStatementSubjects(statement: { subjects: string[] }, {owner, repo}: {
-  owner: string,
-  repo: string,
-}) {
-  statement.subjects = statement.subjects
-      .map((it) => resolveSubjectVariables(it, {owner, repo}));
+export function resolveAccessPolicyStatementSubjects(
+    statement: { subjects: string[] },
+    {origin}: { origin: string },
+) {
+  // Substitute `${origin}` variables in subjects with repository string
+   statement.subjects.forEach((subject, index) => {
+    statement.subjects[index] = statement.subjects[index].replaceAll('${origin}', origin);
+  });
 
   // LEGACY SUPPORT
-  prefixSubjectsWithRepoClaimIfMissing(statement.subjects, { owner, repo });
+  prefixSubjectsWithRepoClaimIfMissing(statement.subjects, origin);
   // LEGACY SUPPORT
-  resolveWorkflowRefPaths(statement.subjects, { owner, repo });
-}
-
-/**
- * Substitute `${origin}` placeholder with `owner/repo`
- */
-function resolveSubjectVariables(subject: string, {owner, repo}: {
-  owner: string,
-  repo: string,
-}): string {
-  return subject.replaceAll('${origin}', `${owner}/${repo}`);
+  resolveWorkflowRefPaths(statement.subjects, origin);
 }
 
 /**
  * Ensures every subject is starting with repo:... claim
  * @param subjects - resolved subjects
- * @param owner - policy file owner
- * @param repo - policy file repository
+ * @param origin - repository string e.g. 'spongebob/sandbox'
  */
-function prefixSubjectsWithRepoClaimIfMissing(subjects: string[], {owner, repo}: {
-  owner: string,
-  repo: string,
-}){
+function prefixSubjectsWithRepoClaimIfMissing(
+    subjects: string[],
+    origin: string,
+) {
+
   subjects.forEach((subject, index) => {
     if (!subject.startsWith('repo:')) {
-      subjects[index] = `repo:${owner}/${repo}:` + subject;
+      subjects[index] = `repo:${origin}:` + subject;
     }
   });
 }
@@ -303,23 +309,22 @@ function prefixSubjectsWithRepoClaimIfMissing(subjects: string[], {owner, repo}:
  * LEGACY SUPPORT
  * Resolves all (job_)workflow_ref claims paths if starts with a / instead of owner/repo
  * @param subjects - resolved subjects
- * @param owner - policy file owner
- * @param repo - policy file repository
+ * @param origin - repository string e.g. 'spongebob/sandbox'
  */
-function resolveWorkflowRefPaths(subjects: string[], {owner, repo}: {
-  owner: string,
-  repo: string,
-}){
+function resolveWorkflowRefPaths(
+    subjects: string[],
+    origin: string,
+) {
   subjects.forEach((subject, index) => {
     subjects[index] = subject.replace(
-      // prefix (job_)workflow_ref claim value with repo, if not already prefixed
-      /(?<=^|:)(?<claim>(?:job_)?workflow_ref):(?<value>[^:]+)/,
-      (fullMatch, claim: string, value: string) => {
-        if (value.startsWith('/')) {
-          fullMatch = `${claim}:${owner}/${repo}${value}`;
-        }
-        return fullMatch;
-      },
+        // prefix (job_)workflow_ref claim value with origin, if not already prefixed
+        /(?<=^|:)(?<claim>(?:job_)?workflow_ref):(?<value>[^:]+)/,
+        (fullMatch, claim: string, value: string) => {
+          if (value.startsWith('/')) {
+            fullMatch = `${claim}:${origin}${value}`;
+          }
+          return fullMatch;
+        },
     );
   });
 }

@@ -11,7 +11,7 @@ import {RequestError} from '@octokit/request-error';
 import {GitHubAppRepositoryPermissions, parseRepository, verifyPermission} from '../src/common/github-utils.js';
 import * as Fixtures from './fixtures.js';
 import {
-  AppInstallation,
+  AppInstallation, calculateOwnerID, calculateRepositoryID,
   DEFAULT_OWNER,
   DEFAULT_OWNER_ID,
   DEFAULT_REPO,
@@ -1738,6 +1738,28 @@ function mockGithub() {
             return {
               rest: {
                 repos: {
+                  get: mock.fn(async (params: any) => {
+                    if (params.owner !== installation.owner) {
+                      throw new Error('Access Denied');
+                    }
+
+                    const repository = githubMockState.repositories[`${params.owner}/${params.repo}`];
+
+                    if (repository) {
+                      return {data: {
+                          id: repository.id,
+                          name: repository.repo,
+                          owner: {
+                            id: repository.ownerId,
+                            login: repository.owner,
+                           },
+                        }};
+                    }
+
+                    throw new RequestError('Not Found', Status.NOT_FOUND, {
+                      request: {headers: {}, url: 'http://localhost/tests'} as any,
+                    });
+                  }),
                   getContent: mock.fn(async (params: any) => {
                     if (params.owner !== installation.owner) {
                       throw new Error('Access Denied');
@@ -1802,11 +1824,17 @@ function mockGithub() {
           'origin' | 'statements'> | null,
     }): Repository {
       owner = owner || DEFAULT_OWNER;
-      const name = `${owner}/${config.accessPolicy.location.owner.repo}`;
+      const ownerId = calculateOwnerID(owner);
+      const repo = config.accessPolicy.location.owner.repo;
+      const id = calculateRepositoryID(owner, repo);
+      const name = `${owner}/${repo}`;
 
       const repository: Repository = {
+        id,
+        repo,
         name,
-        ...parseRepository(name),
+        ownerId,
+        owner,
       };
 
       if (ownerAccessPolicy) {
@@ -1835,11 +1863,21 @@ function mockGithub() {
       accessPolicy?: Optional<GitHubRepositoryAccessPolicy,
           'origin' | 'statements'> | null,
     }): Repository {
+
       name = name || `${DEFAULT_OWNER}/${DEFAULT_REPO}-${Object.keys(githubMockState.repositories).length}`;
+      const repositoryObject = parseRepository(name);
+      const owner = repositoryObject.owner;
+      const ownerId = calculateOwnerID(owner);
+      const repo = repositoryObject.repo;
+      const id = calculateRepositoryID(owner, repo);
+
 
       const repository: Repository = {
+        id,
+        repo,
         name,
-        ...parseRepository(name),
+        ownerId,
+        owner,
       };
 
       if (accessPolicy) {

@@ -3,14 +3,15 @@
   "type": "module",
   "scripts": {
     "lint": "eslint",
-    "test": "node --experimental-transform-types --import tsx --experimental-test-module-mocks --test test/**.test.ts",
+
+    "test": "cd test && node --experimental-transform-types --import tsx --experimental-test-module-mocks --test",
     "start": "node --experimental-transform-types --import tsx src/server.ts",
     "build": "npx npm-run-all build:*",
-    "build:server": "tsdown src/server.ts",
-    "build:cloudflare-worker": "tsdown deployments/cloudflare/index.ts",
-    "build:aws-lambda": "tsdown deployments/aws/index.ts",
-    "build:vercel-function": "tsdown deployments/vercel/api/index.ts",
-    "build:netlify-function": "tsdown deployments/netlify/functions/index.ts",
+    "build:server": "tsc --noEmit && tsdown src/server.ts",
+    "build:cloudflare-worker": "tsc --noEmit && tsdown deployments/cloudflare/index.ts",
+    "build:aws-lambda": "tsc --noEmit && tsdown deployments/aws/index.ts",
+    "build:vercel-function": "tsc --noEmit && tsdown deployments/vercel/api/index.ts",
+    "build:netlify-function": "tsc --noEmit && tsdown deployments/netlify/functions/index.ts",
     "build:docker-container": "docker build -t localhost/github-access-token-server:latest ."
   },
   "workspaces": [

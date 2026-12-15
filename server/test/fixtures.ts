@@ -3,11 +3,12 @@ import {GitHubActionsJwtPayload, parseRepository} from '../src/common/github-uti
 import {GitHubOwnerAccessPolicy, GitHubRepositoryAccessPolicy} from '../src/access-policy.js';
 import {JWTPayload, SignJWT} from 'jose';
 import * as crypto from 'node:crypto';
+import {createHash} from 'node:crypto';
 
 export const DEFAULT_OWNER = 'octocat';
-export const DEFAULT_OWNER_ID = '583231';
+export const DEFAULT_OWNER_ID = calculateOwnerID(DEFAULT_OWNER);
 export const DEFAULT_REPO = 'playground';
-export const DEFAULT_REPO_ID = '1234567';
+export const DEFAULT_REPO_ID = calculateRepositoryID(DEFAULT_OWNER, DEFAULT_REPO);
 
 export const GITHUB_APP_AUTH = {
   appId: '1234567890',
@@ -87,8 +88,8 @@ function createGitHubActionsTokenPayload(claims?: {
   const {owner, repo} = parseRepository(repository);
   const ref = claims?.ref ?? 'refs/heads/main';
   const workflow = claims?.workflow ?? 'build.yml';
-  const repository_id = claims?.repository_id ?? DEFAULT_REPO_ID;
-  const repository_owner_id = claims?.repository_owner_id ?? DEFAULT_OWNER_ID;
+  const repository_id = claims?.repository_id ?? calculateRepositoryID(owner, repo);
+  const repository_owner_id = claims?.repository_owner_id ?? calculateOwnerID(owner);
 
   const subClaim = (claims?.immutableSub ?? true)
       ? `repo:${owner}@${repository_owner_id}/${repo}@${repository_id}:ref:${ref}`
@@ -112,6 +113,24 @@ export const UNKNOWN_SIGNING_KEY = crypto.generateKeyPairSync("rsa", {
   modulusLength: 2048,
 });
 
+export function calculateOwnerID(owner: string) {
+  return numericHash(owner);
+}
+
+export function calculateRepositoryID(owner: string, repo: string) {
+  return numericHash(`${owner}/${repo}`);
+}
+
+/**
+ * Create a numeric hash from a string
+ * @param str - input string
+ * @return numeric hash
+ */
+function numericHash(str: string) {
+  const buffer = createHash('sha256').update(str).digest();
+  return buffer.readUInt32BE(0); // Reads first 4 bytes as a positive number
+}
+
 // ---- Types ----------------------------------------------------------------------------------------------------------
 
 export interface AppInstallation {
@@ -123,8 +142,10 @@ export interface AppInstallation {
 }
 
 export interface Repository {
-  name: string,
-  owner: string,
+  // TODO rename to fullName
+  name: string, id: number
+  owner: string, ownerId: number,
+  // TODO rename to name
   repo: string,
   accessPolicy?: GitHubRepositoryAccessPolicy
   ownerAccessPolicy?: GitHubOwnerAccessPolicy,

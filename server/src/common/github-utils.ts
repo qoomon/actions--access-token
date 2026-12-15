@@ -7,13 +7,40 @@ import {Octokit} from '../github-app-client';
 // --- Functions -------------------------------------------------------------------------------------------------------
 
 /**
- * Get numerical owner id for given owner name
+ * Get immutable repository id for a given repository string
+ * @param octokit
+ * @param repository repository string e.g. 'github/sandbox'
+ * @return immutable repository id string e.g. 'owner@ownerId/repo@repoId'
+ */
+export async function getImmutableRepository(
+    octokit: Octokit,
+    {owner, repo}: {owner: string, repo: string}
+) {
+  return octokit.rest.repos.get({owner, repo})
+      .then((res) =>
+          buildImmutableRepository(
+              owner, res.data.owner.id,
+              repo, res.data.id,
+          )
+      );
+}
+
+export function buildImmutableRepository(
+    owner: string, ownerId: number,
+    repo: string, repoId: number,
+    ) {
+  return `${owner}@${ownerId}/${repo}@${repoId}`;
+}
+
+/**
+ * Get immutable owner id for a given owner name
  * @param octokit octokit
- * @param owner owner name
+ * @param owner owner name e.g. 'github'
+ * @return immutable owner id string e.g. 'owner@ownerId'
  */
 export async function getOwnerId(octokit: Octokit, owner: string) {
   return octokit.rest.users.getByUsername({username: owner})
-      .then((res => res.data.id));
+      .then((res) => res.data.id);
 }
 
 /**
@@ -166,7 +193,7 @@ export function validatePermissions(permissions: Record<string, string>, scopeTy
 }
 
 /**
- * Normalise permission scopes to dash case
+ * Normalize permission scopes to dash case
  * @param permissions - permission object
  * @return normalised permission object
  */

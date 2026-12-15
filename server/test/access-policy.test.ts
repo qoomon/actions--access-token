@@ -10,19 +10,25 @@ import {matchSubject, resolveAccessPolicyStatementSubjects} from '../src/access-
 describe('resolveAccessPolicyStatementSubjects', () => {
 
   const OWNER = 'octocat';
+  const OWNER_ID = '424242424';
   const REPO = 'sandbox';
-  const ORIGIN = `${OWNER}/${REPO}`;
+  const REPO_ID = '1313131313';
+
+  const ORIGIN = `${OWNER}@${OWNER_ID}/${REPO}@${REPO_ID}`;
 
   function resolve(subjects: string[]): string[] {
     const statement = {subjects};
-    resolveAccessPolicyStatementSubjects(statement, {owner: OWNER, repo: REPO});
+    resolveAccessPolicyStatementSubjects(statement, {
+      origin: `${OWNER}@${OWNER_ID}/${REPO}@${REPO_ID}`,
+    });
     return statement.subjects;
   }
 
   describe('${origin} variable substitution', () => {
     it('replaces ${origin} with owner/repo', () => {
       const result = resolve(['repo:${origin}:ref:refs/heads/main']);
-      assert.ok(result.includes(`repo:${ORIGIN}:ref:refs/heads/main`));
+      assert.equal(result.length, 1);
+      assert.equal(result[0], `repo:${ORIGIN}:ref:refs/heads/main`);
     });
 
     it('replaces ${origin} in multiple subjects', () => {
@@ -30,8 +36,9 @@ describe('resolveAccessPolicyStatementSubjects', () => {
         'repo:${origin}:ref:refs/heads/main',
         'repo:${origin}:ref:refs/heads/dev',
       ]);
-      assert.ok(result.includes(`repo:${ORIGIN}:ref:refs/heads/main`));
-      assert.ok(result.includes(`repo:${ORIGIN}:ref:refs/heads/dev`));
+      assert.equal(result.length, 2);
+      assert.equal(result[0], `repo:${ORIGIN}:ref:refs/heads/main`);
+      assert.equal(result[1], `repo:${ORIGIN}:ref:refs/heads/dev`);
     });
   });
 
