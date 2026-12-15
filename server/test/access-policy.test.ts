@@ -61,9 +61,7 @@ describe('resolveAccessPolicyStatementSubjects', () => {
       // A legacy pattern like "workflow_ref:/.github/workflows/build.yml@refs/heads/main"
       // should become "workflow_ref:octocat/sandbox/.github/workflows/build.yml@refs/heads/main"
       const result = resolve(['workflow_ref:/.github/workflows/build.yml@refs/heads/main']);
-      assert.equal(result.some((s) =>
-          s.includes(`workflow_ref:${ORIGIN}/.github/workflows/build.yml@refs/heads/main`)
-      ), true);
+      assert.ok(result.includes( `repo:${ORIGIN}:workflow_ref:${ORIGIN}/.github/workflows/build.yml@refs/heads/main`));
     });
 
     it('does not modify an already-absolute workflow_ref value', () => {

@@ -267,7 +267,7 @@ export function resolveAccessPolicyStatementSubjects(statement: { subjects: stri
       .map((it) => resolveSubjectVariables(it, {owner, repo}));
 
   // LEGACY SUPPORT
-  pefixSubjectsWithRepoClaimIfMissing(statement.subjects, { owner, repo });
+  prefixSubjectsWithRepoClaimIfMissing(statement.subjects, { owner, repo });
   // LEGACY SUPPORT
   resolveWorkflowRefPaths(statement.subjects, { owner, repo });
 }
@@ -288,7 +288,7 @@ function resolveSubjectVariables(subject: string, {owner, repo}: {
  * @param owner - policy file owner
  * @param repo - policy file repository
  */
-function pefixSubjectsWithRepoClaimIfMissing(subjects: string[], {owner, repo}: {
+function prefixSubjectsWithRepoClaimIfMissing(subjects: string[], {owner, repo}: {
   owner: string,
   repo: string,
 }){
@@ -301,7 +301,7 @@ function pefixSubjectsWithRepoClaimIfMissing(subjects: string[], {owner, repo}: 
 
 /**
  * LEGACY SUPPORT
- * Resolves all (job_)workflow_ref claims pathes if starts with a / instead of owner/repo
+ * Resolves all (job_)workflow_ref claims paths if starts with a / instead of owner/repo
  * @param subjects - resolved subjects
  * @param owner - policy file owner
  * @param repo - policy file repository
@@ -316,7 +316,7 @@ function resolveWorkflowRefPaths(subjects: string[], {owner, repo}: {
       /(?<=^|:)(?<claim>(?:job_)?workflow_ref):(?<value>[^:]+)/,
       (fullMatch, claim: string, value: string) => {
         if (value.startsWith('/')) {
-          fullMatch = `${claim}:${owner}/${repo}${value}` + value;
+          fullMatch = `${claim}:${owner}/${repo}${value}`;
         }
         return fullMatch;
       },
